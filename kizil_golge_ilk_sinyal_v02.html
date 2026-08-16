@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Kızıl Gölge — İlk Sinyal v0.2</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#070b13;color:#fff;font-family:Arial,sans-serif;touch-action:none}
+#game{position:relative;width:100vw;height:100vh;overflow:hidden;background:linear-gradient(#101a2d 0 48%,#17191e 48%)}
+.city{position:absolute;inset:0;background:
+linear-gradient(90deg,transparent 0 7%,#171b25 7% 17%,transparent 17% 21%,#20242d 21% 34%,transparent 34% 39%,#151923 39% 51%,transparent 51% 57%,#20232c 57% 70%,transparent 70% 76%,#151923 76% 89%,transparent 89%),
+linear-gradient(0deg,#202329 0 25%,transparent 25% 100%);opacity:.9}
+.road{position:absolute;left:0;right:0;top:58%;height:26%;background:#22252a;border-top:4px solid #34383e;border-bottom:4px solid #34383e}
+.road:after{content:"";position:absolute;left:0;right:0;top:48%;border-top:4px dashed #a8a89e}
+#hero{position:absolute;width:34px;height:52px;border-radius:14px 14px 8px 8px;background:linear-gradient(90deg,#b82038 0 35%,#142d56 35%);box-shadow:0 0 10px #244d8d;transform:translate(-50%,-50%);z-index:4}
+#hero:before{content:"";position:absolute;width:28px;height:19px;border-radius:13px 13px 7px 7px;background:#16294b;top:-10px;left:3px}
+#hero:after{content:"";position:absolute;width:17px;height:5px;background:#9eeaff;box-shadow:0 0 9px #75ddff;top:-3px;left:9px;border-radius:8px}
+.node{position:absolute;width:22px;height:22px;border-radius:50%;background:#43ddff;box-shadow:0 0 18px 7px #36cfff;z-index:2}
+.enemy{position:absolute;width:30px;height:30px;border-radius:50%;background:#5b2130;box-shadow:0 0 12px #e34;z-index:3}
+#hud{position:absolute;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;gap:8px;z-index:8}
+.panel{background:#08101dcc;border:1px solid #52779f;border-radius:10px;padding:8px 10px;font-size:13px;box-shadow:0 4px 18px #0007}
+#mission{position:absolute;top:62px;left:50%;transform:translateX(-50%);width:min(92%,430px);text-align:center;z-index:8}
+#nexa{position:absolute;left:50%;bottom:165px;transform:translateX(-50%);width:min(88%,440px);text-align:center;z-index:8}
+#controls{position:absolute;left:0;right:0;bottom:15px;height:140px;z-index:10}
+#joy{position:absolute;left:20px;bottom:0;width:120px;height:120px;border-radius:50%;background:#ffffff18;border:1px solid #ffffff35}
+#stick{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:#9eeaff55;border:1px solid #9eeaffaa}
+button{position:absolute;border:0;color:white;font-weight:bold;border-radius:50%;background:#1d2c45e8;border:1px solid #8fdfff88;box-shadow:0 4px 12px #0007}
+#attack{right:20px;bottom:48px;width:72px;height:72px}
+#shield{right:105px;bottom:8px;width:58px;height:58px}
+#jump{right:20px;bottom:0;width:58px;height:58px}
+#interact{right:174px;bottom:18px;width:52px;height:52px}
+#toast{position:absolute;inset:auto 20px 10px 20px;text-align:center;z-index:20;font-size:12px;opacity:.9}
+</style>
+</head>
+<body>
+<div id="game">
+<div class="city"></div><div class="road"></div>
+<div id="hud"><div class="panel"><b>KIZIL GÖLGE</b><br><span style="opacity:.75">İLK SİNYAL</span></div><div class="panel">⚡ <span id="energy">100</span>%</div></div>
+<div id="mission" class="panel"><b>GÖREV 1 — GİZEMLİ SİNYAL</b><br>Sinyal düğümünü bul ve incele.</div>
+<div id="nexa" class="panel">🤖 <b>Nexa:</b> Sinyali algılıyorum. Kuzeydoğu yönünde.</div>
+<div id="hero"></div>
+<div id="controls">
+ <div id="joy"><div id="stick"></div></div>
+ <button id="attack">⚡</button><button id="shield">🛡</button><button id="jump">↑</button><button id="interact">◎</button>
+</div>
+<div id="toast">İpucu: Mavi enerji düğmesine yaklaş ve ◎ düğmesine bas.</div>
+</div>
+<script>
+const game=document.querySelector('#game'),hero=document.querySelector('#hero'),stick=document.querySelector('#stick');
+const mission=document.querySelector('#mission'),nexa=document.querySelector('#nexa'),energyEl=document.querySelector('#energy');
+let x=innerWidth*.5,y=innerHeight*.48,vx=0,vy=0,energy=100,shield=false,joyId=null,complete=false;
+const node=document.createElement('div');node.className='node';node.style.left=(innerWidth*.78)+'px';node.style.top=(innerHeight*.40)+'px';game.appendChild(node);
+const enemies=[];
+[[.28,.58],[.62,.72],[.84,.62]].forEach(p=>{let e=document.createElement('div');e.className='enemy';e.style.left=(innerWidth*p[0])+'px';e.style.top=(innerHeight*p[1])+'px';game.appendChild(e);enemies.push(e)});
+function render(){hero.style.left=x+'px';hero.style.top=y+'px'}
+function move(dx,dy){x=Math.max(22,Math.min(innerWidth-22,x+dx));y=Math.max(100,Math.min(innerHeight-90,y+dy));render()}
+let last=0;function loop(t){let dt=Math.min(32,t-last);last=t;if(vx||vy)move(vx*dt/16,vy*dt/16);requestAnimationFrame(loop)}requestAnimationFrame(loop);
+function joyMove(cx,cy){let r=45,dx=cx-r,dy=cy-r,d=Math.hypot(dx,dy)||1;if(d>r){dx*=r/d;dy*=r/d}stick.style.transform=`translate(${dx}px,${dy}px)`;vx=dx/r*3.2;vy=dy/r*3.2}
+const joy=document.querySelector('#joy');
+joy.addEventListener('pointerdown',e=>{joyId=e.pointerId;joy.setPointerCapture(joyId);joyMove(e.offsetX,e.offsetY)});
+joy.addEventListener('pointermove',e=>{if(e.pointerId===joyId)joyMove(e.offsetX,e.offsetY)});
+joy.addEventListener('pointerup',()=>{joyId=null;vx=vy=0;stick.style.transform='translate(0,0)'});
+function pulse(){if(energy<15){nexa.innerHTML='🤖 <b>Nexa:</b> Enerji yetersiz.';return}energy-=15;energyEl.textContent=energy;nexa.innerHTML='🤖 <b>Nexa:</b> Enerji darbesi aktif.';hero.style.filter='drop-shadow(0 0 18px #36cfff)';let p=document.createElement('div');p.className='node';p.style.width='11px';p.style.height='11px';game.appendChild(p);let a=x+15,b=y-4,life=0;let id=setInterval(()=>{a+=9;p.style.left=a+'px';p.style.top=b+'px';life++;enemies.forEach(e=>{let ex=parseFloat(e.style.left),ey=parseFloat(e.style.top);if(Math.hypot(a-ex,b-ey)<42)e.style.opacity='.2'});if(life>22){clearInterval(id);p.remove();hero.style.filter='none'}},16)}
+document.querySelector('#attack').addEventListener('pointerdown',pulse);
+document.querySelector('#shield').addEventListener('pointerdown',()=>{shield=!shield;hero.style.boxShadow=shield?'0 0 25px 8px #6fe9ff':'0 0 10px #244d8d';nexa.innerHTML='🤖 <b>Nexa:</b> '+(shield?'Enerji kalkanı aktif.':'Kalkan kapatıldı.')});
+document.querySelector('#jump').addEventListener('pointerdown',()=>{let oy=y;y-=70;render();setTimeout(()=>{y=oy;render()},350)});
+document.querySelector('#interact').addEventListener('pointerdown',()=>{let nx=parseFloat(node.style.left),ny=parseFloat(node.style.top);if(Math.hypot(x-nx,y-ny)<85&&!complete){complete=true;node.style.opacity='.15';mission.innerHTML='<b>GÖREV TAMAMLANDI</b><br>Sinyal kaynağı bulundu. Yeni hedef açıldı.';nexa.innerHTML='🤖 <b>Nexa:</b> Bu sadece bir başlangıç. İkinci sinyal şehir merkezinde.';document.querySelector('#toast').textContent='Ana görev tamamlandı. Yakında yeni görevler eklenecek.'}else if(!complete)nexa.innerHTML='🤖 <b>Nexa:</b> Düğüm çok uzakta. Yaklaş.'});
+setInterval(()=>{if(energy<100){energy=Math.min(100,energy+2);energyEl.textContent=energy}},700);
+render();
+</script>
+</body>
+</html>
